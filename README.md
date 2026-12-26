@@ -1,1 +1,367 @@
 # netcdf3-go
+
+Pure-Go reader and writer for **NetCDF-3 Classic** files (`CDF\x01`).
+
+No cgo, no external dependencies, no build tags. Cross-compiles
+natively to every Go platform. Tested with Go 1.24+.
+
+The package produces files that round-trip cleanly through the
+reference C tools (`ncgen`, `ncdump`) and reads files produced by
+them. Both 64-bit-offset (CDF-2) and CDF-5 variants are out of scope.
+
+## Features
+
+- Full read/write support for the Classic NetCDF-3 format.
+- All six Classic types: `byte`, `char`, `short`, `int`, `float`, `double`.
+- Global and per-variable typed attributes.
+- Scalar (zero-dimensional) variables.
+- Multi-dimensional variables with arbitrary shape.
+- Empty arrays encoded with the NC_UNSPECIFIED (ABSENT) marker
+  (`0x00000000`), matching reference implementations.
+- Byte order auto-detection on read; big-endian write by default for
+  maximum interop with the C library.
+- Buffered writer for efficient file output.
+
+## Install
+
+```sh
+go get github.com/physicist2018/netcdf3-go
+```
+
+The package has no third-party dependencies.
+
+## Quick start
+
+### Write a file
+
+```go
+package main
+
+import (
+    "encoding/binary"
+    "log"
+    "math"
+
+    netcdf3 "github.com/physicist2018/netcdf3-go"
+)
+
+func main() {
+    f, err := netcdf3.Create("out.nc")
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer f.Close()
+
+    // Dimensions are referenced by name from variables.
+    if _, err := f.DefDim("time", 4); err != nil {
+        log.Fatal(err)
+    }
+    if _, err := f.DefDim("level", 3); err != nil {
+        log.Fatal(err)
+    }
+
+    // Global attribute.
+    if err := f.PutAttr("title", netcdf3.Char, "demo"); err != nil {
+        log.Fatal(err)
+    }
+
+    // Define a variable over the dimensions above.
+    v, err := f.DefVar("temperature", netcdf3.Float, []string{"time", "level"})
+    if err != nil {
+        log.Fatal(err)
+    }
+    if err := f.PutVarAttr("temperature", "units", netcdf3.Char, "K"); err != nil {
+        log.Fatal(err)
+    }
+
+    // Provide the raw bytes for the variable. Encode them in the
+    // file's byte order (big-endian by default — see "Byte order"
+    // below).
+    data := make([]float32, v.Size())
+    for i := range data {
+        data[i] = float32(i) * 0.5
+    }
+    if err := f.WriteVarData("temperature", float32BytesBE(data)); err != nil {
+        log.Fatal(err)
+    }
+
+    // Flush the header and data blocks to disk.
+    if err := f.Write(); err != nil {
+        log.Fatal(err)
+    }
+}
+
+func float32BytesBE(s []float32) []byte {
+    buf := make([]byte, 4*len(s))
+    for i, v := range s {
+        binary.BigEndian.PutUint32(buf[4*i:4*i+4], math.Float32bits(v))
+    }
+    return buf
+}
+```
+
+### Read a file
+
+```go
+f, err := netcdf3.Open("out.nc")
+if err != nil {
+    log.Fatal(err)
+}
+defer f.Close()
+
+// Inspect metadata.
+title, ok := f.Attr("title")
+if ok {
+    if s, ok := title.AttrString(); ok {
+        log.Printf("title = %q", s)
+    }
+}
+for name, d := range f.Dims {
+    log.Printf("dim %s = %d", name, d.Len)
+}
+for name, v := range f.Vars {
+    log.Printf("var %s : type=%s shape=%v", name, v.Type, v.Shape)
+    for an, av := range v.Attrs {
+        if s, ok := av.AttrString(); ok {
+            log.Printf("  attr %s = %q", an, s)
+        } else {
+            log.Printf("  attr %s (%s) = %v", an, av.Type, av.Value)
+        }
+    }
+}
+
+// Read variable data into a typed slice that matches v.Type.
+v, _ := f.Var("temperature")
+data := make([]float32, v.Size())
+if err := f.Read(v, &data); err != nil {
+    log.Fatal(err)
+}
+log.Printf("temperature = %v", data)
+```
+
+### Verify with the C tools
+
+```sh
+ncgen -k1 -o demo.nc demo.cdl
+ncdump -h demo.nc           # header only
+ncdump -k demo.nc           # format: classic
+ncdump demo.nc              # header + data
+```
+
+Both `ncgen`-produced and package-produced files are accepted by
+`ncdump`, and the package itself reads both flavours.
+
+## API reference
+
+### File lifecycle
+
+```go
+func Open(name string) (*File, error)
+func Create(name string) (*File, error)
+func (*File) Close() error
+func (*File) Flush() error
+func (*File) Format() string  // always "NetCDF-3 Classic"
+func (*File) String() string  // short summary
+```
+
+`Open` opens an existing file for reading. `Create` truncates an
+existing file or creates a new one for writing. `Close` flushes any
+buffered writes and releases the underlying file descriptor.
+
+### Reading
+
+```go
+func (*File) Dim(name string) (*Dimension, bool)
+func (*File) Var(name string) (*Variable, bool)
+func (*File) Attr(name string) (*Attribute, bool)
+
+func (*File) Read(v *Variable, dst any) error
+func (*File) ReadAt(v *Variable, dst any, start int) error
+```
+
+`dst` must be a pointer to a slice whose element type matches the
+variable's `Type`:
+
+| Type    | Slice element |
+| ------- | ------------- |
+| `Byte`  | `int8`        |
+| `Char`  | `int8`        |
+| `Short` | `int16`       |
+| `Int`   | `int32`       |
+| `Float` | `float32`     |
+| `Double`| `float64`     |
+
+`Read` loads the whole variable. `ReadAt` starts at the given
+flat element index and reads `len(dst)` elements. The byte order is
+detected from the file header, so the caller does not have to worry
+about it.
+
+### Writing
+
+```go
+func (*File) DefDim(name string, size int) (*Dimension, error)
+func (*File) DefVar(name string, t Type, dims []string) (*Variable, error)
+
+func (*File) PutAttr(name, value) error
+// expanded:
+func (*File) PutAttr(name string, t Type, value any) error
+func (*File) PutVarAttr(varName, name string, t Type, value any) error
+
+func (*File) WriteVarData(name string, data []byte) error
+func (*File) Write() error
+```
+
+Workflow:
+
+1. Call `DefDim` for each dimension, in declaration order.
+2. Call `PutAttr` for each global attribute.
+3. Call `DefVar` for each variable, passing the dimension names
+   that shape it. For a scalar variable, pass `nil`.
+4. Call `PutVarAttr` for any per-variable attributes.
+5. Call `WriteVarData` once per variable to supply its raw bytes.
+   `len(data)` must equal `v.Bytes()`.
+6. Call `Write` to flush the header and all data blocks to disk.
+
+`Write` is idempotent on its side effects: the file is rewritten in
+full each time. Variable data blocks are written in sorted
+(declaration-stable) order.
+
+### Attribute value types
+
+`PutAttr` / `PutVarAttr` accept these Go types and promote scalars
+to length-1 arrays automatically:
+
+| `Type`    | Accepted Go types                                  |
+| --------- | -------------------------------------------------- |
+| `Byte`    | `[]byte`, `[]int8`, `string`, `int8`               |
+| `Char`    | `[]byte`, `[]int8`, `string`, `int8`               |
+| `Short`   | `[]int16`, `int16`                                 |
+| `Int`     | `[]int32`, `int32`, `int`                          |
+| `Float`   | `[]float32`, `float32`                             |
+| `Double`  | `[]float64`, `float64`                             |
+
+The on-disk representation stores the raw bytes after encoding; use
+`AttrString` on a `Char` attribute (a `[]int8` of length 1) to
+decode it as a Go `string`.
+
+### Variable accessors
+
+```go
+func (*Variable) Size() int          // total element count
+func (*Variable) Bytes() int         // total bytes on disk
+func (*Variable) DataOffset() int64  // absolute file offset of the data block
+```
+
+`Shape` and `Dims` are exported slices available on the
+`*Variable` returned by `f.Var(...)`. `Dims` lists the dimension
+names, `Shape` lists the corresponding lengths.
+
+### Sentinel errors
+
+```go
+var (
+    ErrBadMagic      // wrong magic bytes
+    ErrUnknownFormat // byte order not recognised
+    ErrTruncated     // unexpected EOF
+    ErrBadTag        // invalid tag in header
+    ErrUnsupported   // unsupported feature
+    ErrDimension     // dimension error
+    ErrVariable      // variable error
+    ErrAttribute     // attribute error
+    ErrClosed        // file is closed
+    ErrReadOnly      // file is read-only
+    ErrSeekRequired  // reader is not an io.Seeker
+    ErrShapeMismatch // shape mismatch
+    ErrTypeMismatch  // type mismatch
+    ErrDuplicateName // duplicate name
+    ErrNotFound      // not found
+    ErrInvalidName   // invalid name
+)
+```
+
+Use `errors.Is` to test for a specific sentinel.
+
+## Byte order
+
+Per the NetCDF-3 Classic spec, the header is always encoded in XDR
+(big-endian). The data section's byte order is normally native, but
+in practice the reference C library (`ncgen`) writes the entire file
+in big-endian on every platform, and `ncdump` accepts either.
+
+This package follows that convention:
+
+- The **writer** encodes the entire file in big-endian by default,
+  producing output that `ncdump` accepts without surprises.
+- The **reader** auto-detects the byte order by inspecting the
+  three top-level array headers (dim, attr, var) and accepts both
+  LE and BE files.
+
+When you supply pre-encoded variable data via `WriteVarData`, encode
+it in the file's byte order — which is big-endian by default:
+
+```go
+buf := make([]byte, 8)
+binary.BigEndian.PutUint64(buf, math.Float64bits(3.14))
+f.WriteVarData("x", buf)
+```
+
+The test helpers and the example in `examples/basic/main.go` use
+`encoding/binary.BigEndian`.
+
+## Limitations
+
+- Streaming format (`SYNC`/`DATA` tags) is **not** supported.
+- Unlimited dimensions are **not** supported (Classic format limitation).
+- File size is limited to 2 GiB (Classic format limitation).
+- The writer rewrites the entire file on each `Write` call; it does
+  not implement in-place edits.
+
+## Layout
+
+A Classic NetCDF-3 file looks like this on disk:
+
+```
+magic:           "CDF\x01"                          (4 bytes)
+numrecs:         0                                  (4 bytes)
+dim_array:       NC_DIMENSION(4) | count(4) | dims...
+att_array:       NC_ATTRIBUTE(4) | count(4) | attrs...   (global)
+var_array:       NC_VARIABLE(4)  | count(4) | vars...
+data blocks:     raw, one per variable, in declaration order
+```
+
+- All multi-byte numeric fields in the header are big-endian.
+- Names are stored as `name_len(4) | name bytes | 0-pad to 4-byte boundary`.
+- A variable entry: `name_len | name + pad | ndims | dimids | (local attr array) | nc_type | vsize | offset`.
+- Empty arrays (no dims, no global attrs, no vars, or no per-variable
+  attrs) are written as the 8-byte pair `NC_UNSPECIFIED=0 | count=0`.
+- Each variable's data block is padded to a 4-byte boundary.
+
+## Running the tests
+
+```sh
+go test ./...
+```
+
+Two integration tests are skipped if the corresponding C tool is not
+on `PATH`:
+
+- `TestNcgenInterop` — generates a file with `ncgen` and reads it
+  back through the package.
+- `TestNcDumpInterop` — writes a file with the package and runs
+  `ncdump -h` / `ncdump -k` against it.
+
+## Cross-compilation
+
+The package is pure Go and has no cgo dependencies, so it builds
+natively for every supported target:
+
+```sh
+GOOS=linux   GOARCH=amd64 go build ./...
+GOOS=windows GOARCH=amd64 go build ./...
+GOOS=darwin  GOARCH=arm64 go build ./...
+GOOS=linux   GOARCH=386   go build ./...
+```
+
+## License
+
+MIT.
