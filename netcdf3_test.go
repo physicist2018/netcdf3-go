@@ -205,6 +205,343 @@ func TestScalars(t *testing.T) {
 	}
 }
 
+// TestTypedRoundTrip exercises the high-level WriteVar / ReadVar API
+// for every supported element type, including multi-dimensional
+// variables.
+func TestTypedRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "typed.nc")
+
+	f, err := netcdf3.Create(path)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := f.DefDim("y", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefDim("x", 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefDim("z", 2); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3-D int8 variable.
+	if _, err := f.DefVar("i8", netcdf3.Byte, []string{"y", "x", "z"}); err != nil {
+		t.Fatal(err)
+	}
+	i8want := []int8{-1, 2, -3, 4, -5, 6, -7, 8, -9, 10, -11, 12}
+	if err := f.WriteVar("i8", i8want); err != nil {
+		t.Fatalf("WriteVar i8: %v", err)
+	}
+
+	// 2-D int16 variable.
+	if _, err := f.DefVar("i16", netcdf3.Short, []string{"y", "x"}); err != nil {
+		t.Fatal(err)
+	}
+	i16want := []int16{-1000, 0, 1000, 2000, -2000, 30000}
+	if err := f.WriteVar("i16", i16want); err != nil {
+		t.Fatalf("WriteVar i16: %v", err)
+	}
+
+	// 2-D int32 variable.
+	if _, err := f.DefVar("i32", netcdf3.Int, []string{"x", "y"}); err != nil {
+		t.Fatal(err)
+	}
+	i32want := []int32{-1 << 30, 0, 1 << 30, 42, -42, 1000000}
+	if err := f.WriteVar("i32", i32want); err != nil {
+		t.Fatalf("WriteVar i32: %v", err)
+	}
+
+	// 3-D float32 variable.
+	if _, err := f.DefVar("f32", netcdf3.Float, []string{"z", "y", "x"}); err != nil {
+		t.Fatal(err)
+	}
+	f32want := []float32{1.5, -2.5, 3.5, -4.5, 5.5, -6.5, 7.5, -8.5, 9.5, -10.5, 11.5, -12.5}
+	if err := f.WriteVar("f32", f32want); err != nil {
+		t.Fatalf("WriteVar f32: %v", err)
+	}
+
+	// 1-D float64 variable.
+	if _, err := f.DefVar("f64", netcdf3.Double, []string{"x"}); err != nil {
+		t.Fatal(err)
+	}
+	f64want := []float64{math.Pi, math.E, math.Sqrt2}
+	if err := f.WriteVar("f64", f64want); err != nil {
+		t.Fatalf("WriteVar f64: %v", err)
+	}
+
+	if err := f.Write(); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Re-open and read back via ReadVar with auto-allocated slices.
+	f2, err := netcdf3.Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer f2.Close()
+
+	var i8got []int8
+	if err := f2.ReadVar("i8", &i8got); err != nil {
+		t.Fatalf("ReadVar i8: %v", err)
+	}
+	if !equalInt8(i8got, i8want) {
+		t.Errorf("i8 mismatch: got %v want %v", i8got, i8want)
+	}
+
+	var i16got []int16
+	if err := f2.ReadVar("i16", &i16got); err != nil {
+		t.Fatalf("ReadVar i16: %v", err)
+	}
+	if !equalInt16(i16got, i16want) {
+		t.Errorf("i16 mismatch: got %v want %v", i16got, i16want)
+	}
+
+	var i32got []int32
+	if err := f2.ReadVar("i32", &i32got); err != nil {
+		t.Fatalf("ReadVar i32: %v", err)
+	}
+	if !equalInt32(i32got, i32want) {
+		t.Errorf("i32 mismatch: got %v want %v", i32got, i32want)
+	}
+
+	var f32got []float32
+	if err := f2.ReadVar("f32", &f32got); err != nil {
+		t.Fatalf("ReadVar f32: %v", err)
+	}
+	if !equalFloat32(f32got, f32want) {
+		t.Errorf("f32 mismatch: got %v want %v", f32got, f32want)
+	}
+
+	var f64got []float64
+	if err := f2.ReadVar("f64", &f64got); err != nil {
+		t.Fatalf("ReadVar f64: %v", err)
+	}
+	if !equalFloat64(f64got, f64want) {
+		t.Errorf("f64 mismatch: got %v want %v", f64got, f64want)
+	}
+
+	// Verify shape metadata is exposed as advertised.
+	for _, tc := range []struct {
+		name  string
+		shape []int
+	}{
+		{"i8", []int{2, 3, 2}},
+		{"i16", []int{2, 3}},
+		{"i32", []int{3, 2}},
+		{"f32", []int{2, 2, 3}},
+		{"f64", []int{3}},
+	} {
+		v, ok := f2.Var(tc.name)
+		if !ok {
+			t.Fatalf("var %s not found", tc.name)
+		}
+		if len(v.Shape) != len(tc.shape) {
+			t.Errorf("%s: rank=%d, want %d", tc.name, len(v.Shape), len(tc.shape))
+			continue
+		}
+		for i := range tc.shape {
+			if v.Shape[i] != tc.shape[i] {
+				t.Errorf("%s: shape[%d]=%d, want %d", tc.name, i, v.Shape[i], tc.shape[i])
+			}
+		}
+	}
+}
+
+// TestTypedReadAt exercises ReadAtVar with a partial read.
+func TestTypedReadAt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "readat.nc")
+
+	f, err := netcdf3.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefDim("n", 8); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefVar("v", netcdf3.Float, []string{"n"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []float32{1, 2, 3, 4, 5, 6, 7, 8}
+	if err := f.WriteVar("v", want); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	f2, err := netcdf3.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f2.Close()
+
+	// Read middle four elements.
+	var got []float32
+	if err := f2.ReadAtVar("v", &got, 2); err != nil {
+		t.Fatalf("ReadAtVar: %v", err)
+	}
+	if len(got) != 6 {
+		t.Fatalf("got %d elements, want 6", len(got))
+	}
+	for i, x := range []float32{3, 4, 5, 6, 7, 8} {
+		if got[i] != x {
+			t.Errorf("got[%d] = %v, want %v", i, got[i], x)
+		}
+	}
+
+	// Pre-sized slice should also work.
+	dst := make([]float32, 3)
+	if err := f2.ReadAtVar("v", &dst, 5); err != nil {
+		t.Fatalf("ReadAtVar pre-sized: %v", err)
+	}
+	if !equalFloat32(dst, []float32{6, 7, 8}) {
+		t.Errorf("got %v, want [6 7 8]", dst)
+	}
+}
+
+// TestTypedErrors verifies that the typed helpers reject the most
+// common misuse patterns.
+func TestTypedErrors(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "errors.nc")
+
+	f, err := netcdf3.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefDim("n", 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefVar("f", netcdf3.Float, []string{"n"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.DefVar("i", netcdf3.Int, []string{"n"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wrong length.
+	if err := f.WriteVar("f", []float32{1, 2, 3}); err == nil {
+		t.Error("expected length mismatch")
+	}
+	// Wrong type.
+	if err := f.WriteVar("f", []int32{1, 2, 3, 4}); err == nil {
+		t.Error("expected type mismatch")
+	}
+	// Unknown variable.
+	if err := f.WriteVar("ghost", []float32{1, 2, 3, 4}); err == nil {
+		t.Error("expected unknown-variable error")
+	}
+	// Unsupported slice type.
+	if err := f.WriteVar("f", []string{"a", "b", "c", "d"}); err == nil {
+		t.Error("expected unsupported-type error")
+	}
+
+	if err := f.WriteVar("f", []float32{1, 2, 3, 4}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.WriteVar("i", []int32{10, 20, 30, 40}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	f2, err := netcdf3.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f2.Close()
+
+	// Bad dst pointer shape.
+	var bad []float64
+	if err := f2.ReadVar("f", &bad); err == nil {
+		t.Error("expected type mismatch on read")
+	}
+	// Pre-sized slice with wrong length.
+	wrong := make([]float32, 2)
+	if err := f2.ReadVar("f", &wrong); err == nil {
+		t.Error("expected shape mismatch on read")
+	}
+	// Start out of range.
+	var tail []float32
+	if err := f2.ReadAtVar("f", &tail, 5); err == nil {
+		t.Error("expected start-out-of-range error")
+	}
+	// Unknown var.
+	var x []float32
+	if err := f2.ReadVar("ghost", &x); err == nil {
+		t.Error("expected unknown-variable error on read")
+	}
+}
+
+func equalInt8(a, b []int8) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalInt16(a, b []int16) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalInt32(a, b []int32) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalFloat32(a, b []float32) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalFloat64(a, b []float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // --- helpers ---
 
 // testByteOrder is the on-disk byte order used by the writer. It must match

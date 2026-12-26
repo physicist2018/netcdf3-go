@@ -16,6 +16,8 @@ them. Both 64-bit-offset (CDF-2) and CDF-5 variants are out of scope.
 - Global and per-variable typed attributes.
 - Scalar (zero-dimensional) variables.
 - Multi-dimensional variables with arbitrary shape.
+- High-level `WriteVar` / `ReadVar` typed helpers for arbitrary-rank
+  arrays — no manual byte encoding required.
 - Empty arrays encoded with the NC_UNSPECIFIED (ABSENT) marker
   (`0x00000000`), matching reference implementations.
 - Byte order auto-detection on read; big-endian write by default for
@@ -99,6 +101,34 @@ func float32BytesBE(s []float32) []byte {
     return buf
 }
 ```
+
+#### Typed multi-dimensional arrays
+
+For multi-dimensional variables you can skip the manual byte
+encoding entirely by using `WriteVar` and `ReadVar`. They take
+ordinary Go slices and encode them in the file's byte order for you:
+
+```go
+// Write
+matrix := []float32{
+    1, 2, 3, 4,
+    5, 6, 7, 8,
+    9, 10, 11, 12,
+}
+if err := f.WriteVar("temperature", matrix); err != nil {
+    log.Fatal(err)
+}
+
+// Read (auto-allocates the slice)
+var out []float32
+if err := f.ReadVar("temperature", &out); err != nil {
+    log.Fatal(err)
+}
+// out == matrix
+```
+
+Multi-dimensional data is laid out as a flat row-major slice; for a
+variable of shape `[3, 4]` the slice has length 12.
 
 ### Read a file
 
@@ -195,6 +225,58 @@ variable's `Type`:
 flat element index and reads `len(dst)` elements. The byte order is
 detected from the file header, so the caller does not have to worry
 about it.
+
+### Typed high-level helpers
+
+For multi-dimensional variables the low-level `Read` / `WriteVarData`
+API forces the caller to encode and decode raw bytes by hand. The
+typed helpers do that for you:
+
+```go
+// Write
+data := []float32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+if err := f.WriteVar("temperature", data); err != nil { ... }
+
+// Read (auto-allocates)
+var out []float32
+if err := f.ReadVar("temperature", &out); err != nil { ... }
+
+// Read into a pre-allocated slice
+buf := make([]float32, v.Size())
+if err := f.ReadVar("temperature", &buf); err != nil { ... }
+
+// Partial read
+var tail []float32
+if err := f.ReadAtVar("temperature", &tail, 8); err != nil { ... }
+```
+
+```go
+func (*File) WriteVar(name string, data any) error
+func (*File) ReadVar(name string, dataPtr any) error
+func (*File) ReadAtVar(name string, dataPtr any, start int) error
+```
+
+The element type of `data` (on write) or `*dataPtr` (on read) must
+match the variable's declared NetCDF type:
+
+| NetCDF type | Go slice element |
+| ----------- | ---------------- |
+| `Byte`/`Char` | `int8`         |
+| `Short`       | `int16`        |
+| `Int`         | `int32`        |
+| `Float`       | `float32`      |
+| `Double`      | `float64`      |
+
+Encoding is performed in the file's byte order, so the caller does
+not have to know whether the file is LE or BE. `ReadVar` accepts a
+nil slice pointer and allocates it for you; passing a pre-sized
+slice is also fine (its length must match the expected element
+count).
+
+Variables of arbitrary rank are stored and read as flat
+row-major slices. For a `Float` variable with shape `[3, 4]` the
+slice has length 12 and the layout is `[r0c0, r0c1, ..., r2c3]`,
+matching the C reference library.
 
 ### Writing
 
