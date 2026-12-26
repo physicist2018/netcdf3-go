@@ -18,6 +18,8 @@ them. Both 64-bit-offset (CDF-2) and CDF-5 variants are out of scope.
 - Multi-dimensional variables with arbitrary shape.
 - High-level `WriteVar` / `ReadVar` typed helpers for arbitrary-rank
   arrays — no manual byte encoding required.
+- Multi-dimensional `WriteVarN` / `ReadVarN` for nested Go slices
+  (`[]T`, `[][]T`, `[][][]T`, ...) of any depth.
 - Empty arrays encoded with the NC_UNSPECIFIED (ABSENT) marker
   (`0x00000000`), matching reference implementations.
 - Byte order auto-detection on read; big-endian write by default for
@@ -277,6 +279,68 @@ Variables of arbitrary rank are stored and read as flat
 row-major slices. For a `Float` variable with shape `[3, 4]` the
 slice has length 12 and the layout is `[r0c0, r0c1, ..., r2c3]`,
 matching the C reference library.
+
+### Multi-dimensional Go slices
+
+If you prefer to work with proper nested slices, use `WriteVarN`,
+`ReadVarN` and `ReadAtVarN`. They accept `[]T`, `[][]T`,
+`[][][]T`, ... of arbitrary depth and handle the row-major
+flattening automatically.
+
+```go
+// 3x4 matrix of float32 as [][]float32.
+matrix := [][]float32{
+    {1, 2, 3, 4},
+    {5, 6, 7, 8},
+    {9, 10, 11, 12},
+}
+if err := f.WriteVarN("temperature", matrix); err != nil {
+    log.Fatal(err)
+}
+
+// 3D temperature cube: shape [2, 3, 4] = 24 elements.
+cube := [][][]float32{
+    {
+        {1, 2, 3, 4},
+        {5, 6, 7, 8},
+        {9, 10, 11, 12},
+    },
+    {
+        {13, 14, 15, 16},
+        {17, 18, 19, 20},
+        {21, 22, 23, 24},
+    },
+}
+if err := f.WriteVarN("temp", cube); err != nil {
+    log.Fatal(err)
+}
+
+// Read back into the right nested structure.
+var out [][][]float32
+if err := f.ReadVarN("temp", &out); err != nil {
+    log.Fatal(err)
+}
+// out has shape [2][3][4] and matches cube.
+```
+
+```go
+func (*File) WriteVarN(name string, data any) error
+func (*File) ReadVarN(name string, dataPtr any) error
+func (*File) ReadAtVarN(name string, dataPtr any, start int) error
+```
+
+The leaf element type must be `int8`, `int16`, `int32`, `float32`
+or `float64` and must match the variable's NetCDF type. The total
+element count (across all inner slices) must equal `v.Size()`. The
+shape of the slice must match the variable's declared shape:
+
+- Outer length = first dimension
+- Each inner slice length = next dimension
+- And so on, recursively
+
+For a scalar (zero-dimensional) variable use the flat `WriteVar`
+/ `ReadVar` API with a single-element slice — there are no
+dimensions to nest against.
 
 ### Writing
 
