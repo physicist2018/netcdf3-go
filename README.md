@@ -22,6 +22,8 @@ them. Both 64-bit-offset (CDF-2) and CDF-5 variants are out of scope.
   for callers that prefer type-safe APIs.
 - Multi-dimensional `WriteVarN` / `ReadVarN` for nested Go slices
   (`[]T`, `[][]T`, `[][][]T`, ...) of any depth.
+- Generic `WriteVarNG` / `ReadVarNG` for the same nested-slice API
+  with compile-time-checked leaf element type.
 - Sub-region reads via `ReadSlice` with `Range` per dimension —
   supports half-open intervals and strided reads.
 - Empty arrays encoded with the NC_UNSPECIFIED (ABSENT) marker
@@ -359,10 +361,34 @@ if err := f.ReadVarN("temp", &out); err != nil {
 // out has shape [2][3][4] and matches cube.
 ```
 
+The `*NG` variants are the compile-time-checked equivalents. Because
+Go cannot infer the leaf element type from an `any` argument, you
+must specify it explicitly:
+
+```go
+// T is supplied as a type argument (float32 here).
+if err := f.WriteVarNG[float32]("temp", cube); err != nil {
+    log.Fatal(err)
+}
+
+var out [][][]float32
+if err := f.ReadVarNG[float32]("temp", &out); err != nil {
+    log.Fatal(err)
+}
+```
+
 ```go
 func (*File) WriteVarN(name string, data any) error
 func (*File) ReadVarN(name string, dataPtr any) error
 func (*File) ReadAtVarN(name string, dataPtr any, start int) error
+
+// Generic, compile-time-checked variants. T must be one of int8,
+// int16, int32, float32 or float64; the type parameter is supplied
+// explicitly because Go cannot infer it from an `any` argument
+// (the slice nesting depth is variable):
+func (*File) WriteVarNG[T](name string, data any) error
+func (*File) ReadVarNG[T](name string, dataPtr any) error
+func (*File) ReadAtVarNG[T](name string, dataPtr any, start int) error
 ```
 
 The leaf element type must be `int8`, `int16`, `int32`, `float32`

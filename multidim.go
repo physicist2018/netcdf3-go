@@ -51,14 +51,6 @@ import (
 //	data[0][0], data[0][1], data[0][2], data[0][3],
 //	data[1][0], data[1][1], ..., data[2][3].
 
-// elemConstraint is the set of Go element types supported by the
-// multi-dimensional helpers. It matches the typedElement set in
-// array.go; only references to specific types are made via
-// reflection.
-type elemConstraint interface {
-	~int8 | ~int16 | ~int32 | ~float32 | ~float64
-}
-
 // ndSliceConstraint lets the caller pass []T, [][]T, [][][]T, etc.
 // Go's reflect package is used at runtime to walk the slice
 // hierarchy; compile-time type-checking is limited to "slice of
@@ -66,7 +58,7 @@ type elemConstraint interface {
 //
 // We can't write [][]T as a Go type parameter because the inner
 // rank is part of the type, but a constraint of "any slice whose
-// element type satisfies elemConstraint" can be expressed as
+// element type satisfies the ncElem constraint" can be expressed as
 // `interface{ ~[]E | ~[][]E | ~[][][]E | ... }`. Since that requires
 // listing every rank explicitly, we accept `any` at the API
 // boundary and dispatch with reflection.
