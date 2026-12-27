@@ -34,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### License
 
-- Released under the **GNU General Public License v3** (or later).
+- Released under the **GNU General Public License v3.0 or later**
+  (SPDX: `GPL-3.0-or-later`).
   See the [`LICENSE`](./LICENSE) file for the full text.
 
 [1.0.0]: https://github.com/physicist2018/netcdf3-go/releases/tag/v1.0.0

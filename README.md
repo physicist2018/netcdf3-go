@@ -612,9 +612,9 @@ GOOS=linux   GOARCH=386   go build ./...
 ## License
 
 netcdf3-go is free software: you can redistribute it and/or modify it
-under the terms of the **GNU General Public License** as published by the
-Free Software Foundation, either version 3 of the License, or (at your
-option) any later version.
+under the terms of the **GNU General Public License v3.0 or later**
+(SPDX: [`GPL-3.0-or-later`](https://spdx.org/licenses/GPL-3.0-or-later.html))
+as published by the Free Software Foundation.
 
 Copyright (C) 2024-2026 Константин Шмирко <kshmirko@dvo.ru>
 

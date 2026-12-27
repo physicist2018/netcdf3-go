@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
 // Copyright (C) 2024-2026 Константин Шмирко <kshmirko@dvo.ru>
 //
 // This file is part of the netcdf3-go package.
