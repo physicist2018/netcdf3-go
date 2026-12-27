@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.0.2] - 2026-12-27
+
 ### Added
 
 - New `.github/workflows/docs.yml` CI workflow that, on every `v*` tag
@@ -24,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Pages-hosted docs and an explanation of why the package's
   pkg.go.dev page shows the "Documentation not displayed due to
   license restrictions" notice.
+
+[1.0.2]: https://github.com/physicist2018/netcdf3-go/releases/tag/v1.0.2
 
 ## [1.0.1] - 2026-12-27
 
