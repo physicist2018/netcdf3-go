@@ -20,11 +20,19 @@
 name: docs
 
 # Build and publish the API reference on every release tag.
+#
 # pkg.go.dev refuses to display docs for GPL-3.0-or-later packages
 # (https://github.com/golang/pkgsite#license-policy), so we host
 # the rendered godoc ourselves on GitHub Pages.
 #
 # Triggered by `git push --follow-tags` of a tag matching v*.
+#
+# IMPORTANT: this workflow uses the modern "GitHub Actions" Pages
+# deployment flow (actions/deploy-pages). For it to work, the repo
+# must be configured with Settings → Pages → Source = "GitHub Actions".
+# The legacy "Deploy from a branch" flow can leave the CDN-edge in
+# a stale state after a force_orphan push and manifest as
+# ERR_CONNECTION_RESET at the public URL.
 
 on:
   push:
@@ -34,13 +42,28 @@ on:
   # regenerated without cutting a release.
   workflow_dispatch:
 
-# Allow peaceiris/actions-gh-pages to push to the gh-pages branch.
+# actions/deploy-pages needs pages: write to publish the artifact
+# and id-token: write to mint the OIDC token for the deployment
+# environment.
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+# Prevent concurrent deployments and cancel in-flight ones on new
+# pushes so the published docs always reflect the latest tag.
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   docs:
     runs-on: ubuntu-latest
+    # GitHub Pages deployments must target the github-pages environment.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,11 +79,8 @@ jobs:
 
       - name: Generate API documentation
         # Bundle the godoc for every public package into a single
-        # Markdown file. gomarkdoc concatenates per-package output when
-        # --output is a literal path. The result is rendered as HTML by
-        # GitHub Pages' default Jekyll pipeline.
-        # Exclude ./examples/... since those are runnable programs, not
-        # library packages worth documenting.
+        # Markdown file. Exclude ./examples/... since those are runnable
+        # programs, not library packages worth documenting.
         run: |
           rm -rf docs
           mkdir -p docs
@@ -95,14 +115,14 @@ jobs:
           ```
           EOF
 
-      - name: Deploy to gh-pages
-        uses: peaceiris/actions-gh-pages@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs
-          # Don't keep history of old doc versions on the gh-pages
-          # branch: this branch only ever holds the latest release.
-          force_orphan: true
-          # Use the tag that triggered the workflow as the commit
-          # message so it is obvious which release the docs match.
-          commit_message: "docs: regenerate for ${{ github.ref_name }}"
+          path: ./docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

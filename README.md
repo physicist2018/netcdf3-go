@@ -619,9 +619,9 @@ available at:
 
 It is generated from the source godoc comments by the
 [`.github/workflows/docs.yml`](./.github/workflows/docs.yml) workflow
-using [`gomarkdoc`](https://github.com/princjef/gomarkdoc) and deployed
-to the `gh-pages` branch via
-[`peaceiris/actions-gh-pages`](https://github.com/peaceiris/actions-gh-pages).
+using [`gomarkdoc`](https://github.com/princjef/gomarkdoc) and published
+via the official `actions/deploy-pages` GitHub Action (Pages Source =
+"GitHub Actions").
 
 ### Why isn't this on pkg.go.dev?
 
