@@ -2,6 +2,8 @@
 
 Pure-Go reader and writer for **NetCDF-3 Classic** files (`CDF\x01`).
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/physicist2018/netcdf3-go.svg)](https://pkg.go.dev/github.com/physicist2018/netcdf3-go)
+
 No cgo, no external dependencies, no build tags. Cross-compiles
 natively to every Go platform. Tested with Go 1.24+.
 
