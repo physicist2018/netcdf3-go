@@ -18,6 +18,8 @@ them. Both 64-bit-offset (CDF-2) and CDF-5 variants are out of scope.
 - Multi-dimensional variables with arbitrary shape.
 - High-level `WriteVar` / `ReadVar` typed helpers for arbitrary-rank
   arrays — no manual byte encoding required.
+- Generic, compile-time-checked `WriteVarG` / `ReadVarG` variants
+  for callers that prefer type-safe APIs.
 - Multi-dimensional `WriteVarN` / `ReadVarN` for nested Go slices
   (`[]T`, `[][]T`, `[][][]T`, ...) of any depth.
 - Sub-region reads via `ReadSlice` with `Range` per dimension —
@@ -258,6 +260,13 @@ if err := f.ReadAtVar("temperature", &tail, 8); err != nil { ... }
 func (*File) WriteVar(name string, data any) error
 func (*File) ReadVar(name string, dataPtr any) error
 func (*File) ReadAtVar(name string, dataPtr any, start int) error
+
+// Generic, compile-time-checked variants. T must be one of int8,
+// int16, int32, float32 or float64; the type parameter is inferred
+// from the slice argument.
+func (*File) WriteVarG[T](name string, data []T) error
+func (*File) ReadVarG[T](name string, dataPtr *[]T) error
+func (*File) ReadAtVarG[T](name string, dataPtr *[]T, start int) error
 ```
 
 The element type of `data` (on write) or `*dataPtr` (on read) must
@@ -281,6 +290,31 @@ Variables of arbitrary rank are stored and read as flat
 row-major slices. For a `Float` variable with shape `[3, 4]` the
 slice has length 12 and the layout is `[r0c0, r0c1, ..., r2c3]`,
 matching the C reference library.
+
+### Generic, compile-time-checked variants
+
+`WriteVarG`, `ReadVarG` and `ReadAtVarG` are generic equivalents of
+the helpers above. They have identical semantics but the type
+parameter is inferred from the slice argument, so passing a slice of
+the wrong element type is a compile-time error rather than a runtime
+`ErrTypeMismatch`:
+
+```go
+// Write — T is inferred as float32.
+if err := f.WriteVarG("temperature", data); err != nil { ... }
+
+// Read — T is inferred from *out.
+var out []float32
+if err := f.ReadVarG("temperature", &out); err != nil { ... }
+
+// Partial read.
+if err := f.ReadAtVarG("temperature", &out, 8); err != nil { ... }
+```
+
+The supported element types are `int8`, `int16`, `int32`, `float32`
+and `float64`. `WriteVar` / `ReadVar` are still the canonical API;
+the `*G` variants exist for callers that prefer compile-time type
+safety.
 
 ### Multi-dimensional Go slices
 
