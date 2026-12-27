@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Switched the GitHub Pages deployment in `.github/workflows/docs.yml`
+  from the legacy `peaceiris/actions-gh-pages` (force-push to a `gh-pages`
+  branch) to the official `actions/deploy-pages` flow (Pages Source =
+  "GitHub Actions"). The legacy flow could leave the Pages CDN in a
+  stale state after a `force_orphan` push and surface as
+  `ERR_CONNECTION_RESET` at the public URL. The new flow uploads the
+  rendered Markdown as a Pages artifact and deploys it through
+  `actions/deploy-pages`, which is the deployment path supported by
+  GitHub since 2022 and never leaves a `gh-pages` branch behind.
+
 ## [1.0.2] - 2026-12-27
 
 ### Added
