@@ -3,6 +3,7 @@
 Pure-Go reader and writer for **NetCDF-3 Classic** files (`CDF\x01`).
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/physicist2018/netcdf3-go.svg)](https://pkg.go.dev/github.com/physicist2018/netcdf3-go)
+[![Documentation](https://img.shields.io/badge/docs-physicist2018.github.io%2Fnetcdf3--go-blue)](https://physicist2018.github.io/netcdf3-go/)
 
 No cgo, no external dependencies, no build tags. Cross-compiles
 natively to every Go platform. Tested with Go 1.24+.
@@ -607,6 +608,41 @@ GOOS=linux   GOARCH=amd64 go build ./...
 GOOS=windows GOARCH=amd64 go build ./...
 GOOS=darwin  GOARCH=arm64 go build ./...
 GOOS=linux   GOARCH=386   go build ./...
+```
+
+## Documentation
+
+The rendered API reference is published on every release tag and is
+available at:
+
+> <https://physicist2018.github.io/netcdf3-go/>
+
+It is generated from the source godoc comments by the
+[`.github/workflows/docs.yml`](./.github/workflows/docs.yml) workflow
+using [`gomarkdoc`](https://github.com/princjef/gomarkdoc) and deployed
+to the `gh-pages` branch via
+[`peaceiris/actions-gh-pages`](https://github.com/peaceiris/actions-gh-pages).
+
+### Why isn't this on pkg.go.dev?
+
+The official [pkg.go.dev](https://pkg.go.dev/github.com/physicist2018/netcdf3-go)
+page is reachable but the **API documentation is intentionally not
+displayed**. The Go team has a standing
+[license policy](https://github.com/golang/pkgsite#license-policy) that
+blocks web documentation for packages under copyleft licenses that the
+Go team considers incompatible with the permissive licensing of the
+`pkg.go.dev` code itself — which includes the GPL-3.0 family
+(GPL-3.0, GPL-3.0-or-later, AGPL-3.0, etc.).
+
+This is a Go-team policy, not a problem with the package. `go get`,
+`go install`, `go mod`, and `go doc` all work normally:
+
+```sh
+# Local documentation, always available:
+go doc -all github.com/physicist2018/netcdf3-go
+
+# Or browse source comments on GitHub:
+# https://github.com/physicist2018/netcdf3-go/tree/main
 ```
 
 ## License

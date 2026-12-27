@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- New `.github/workflows/docs.yml` CI workflow that, on every `v*` tag
+  push, generates the API reference from godoc comments using
+  [`gomarkdoc`](https://github.com/princjef/gomarkdoc) and deploys it
+  to GitHub Pages at <https://physicist2018.github.io/netcdf3-go/>.
+  This is a workaround for the Go team's
+  [license policy](https://github.com/golang/pkgsite#license-policy)
+  that blocks web documentation for `GPL-3.0-or-later` packages on
+  [pkg.go.dev](https://pkg.go.dev/github.com/physicist2018/netcdf3-go).
+
+### Changed
+
+- README: new "Documentation" section with a link to the GitHub
+  Pages-hosted docs and an explanation of why the package's
+  pkg.go.dev page shows the "Documentation not displayed due to
+  license restrictions" notice.
+
 ## [1.0.1] - 2026-12-27
 
 ### Changed

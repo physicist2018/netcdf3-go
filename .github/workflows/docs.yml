@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Copyright (C) 2024-2026 Константин Шмирко <kshmirko@dvo.ru>
+#
+# This file is part of the netcdf3-go package.
+#
+# netcdf3-go is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# netcdf3-go is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+name: docs
+
+# Build and publish the API reference on every release tag.
+# pkg.go.dev refuses to display docs for GPL-3.0-or-later packages
+# (https://github.com/golang/pkgsite#license-policy), so we host
+# the rendered godoc ourselves on GitHub Pages.
+#
+# Triggered by `git push --follow-tags` of a tag matching v*.
+
+on:
+  push:
+    tags:
+      - "v*"
+  # Allow manual trigger from the Actions tab so the docs can be
+  # regenerated without cutting a release.
+  workflow_dispatch:
+
+# Allow peaceiris/actions-gh-pages to push to the gh-pages branch.
+permissions:
+  contents: write
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: Install gomarkdoc
+        run: go install github.com/princjef/gomarkdoc/cmd/gomarkdoc@latest
+
+      - name: Generate API documentation
+        # Bundle the godoc for every public package into a single
+        # Markdown file. gomarkdoc concatenates per-package output when
+        # --output is a literal path. The result is rendered as HTML by
+        # GitHub Pages' default Jekyll pipeline.
+        # Exclude ./examples/... since those are runnable programs, not
+        # library packages worth documenting.
+        run: |
+          rm -rf docs
+          mkdir -p docs
+          gomarkdoc \
+            --output docs/api.md \
+            --format github \
+            --exclude-dirs ./examples/... \
+            ./...
+
+      - name: Add index page
+        run: |
+          cat > docs/index.md <<'EOF'
+          ---
+          title: netcdf3-go API reference
+          ---
+
+          # netcdf3-go API reference
+
+          Pure-Go reader and writer for NetCDF-3 Classic files.
+
+          - Source: <https://github.com/physicist2018/netcdf3-go>
+          - License: GPL-3.0-or-later
+
+          See [api.md](./api.md) for the full API reference, generated
+          from the source godoc comments by
+          [gomarkdoc](https://github.com/princjef/gomarkdoc).
+
+          ## Local documentation
+
+          ```sh
+          go doc -all github.com/physicist2018/netcdf3-go
+          ```
+          EOF
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          # Don't keep history of old doc versions on the gh-pages
+          # branch: this branch only ever holds the latest release.
+          force_orphan: true
+          # Use the tag that triggered the workflow as the commit
+          # message so it is obvious which release the docs match.
+          commit_message: "docs: regenerate for ${{ github.ref_name }}"
