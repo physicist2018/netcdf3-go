@@ -20,6 +20,8 @@ them. Both 64-bit-offset (CDF-2) and CDF-5 variants are out of scope.
   arrays — no manual byte encoding required.
 - Multi-dimensional `WriteVarN` / `ReadVarN` for nested Go slices
   (`[]T`, `[][]T`, `[][][]T`, ...) of any depth.
+- Sub-region reads via `ReadSlice` with `Range` per dimension —
+  supports half-open intervals and strided reads.
 - Empty arrays encoded with the NC_UNSPECIFIED (ABSENT) marker
   (`0x00000000`), matching reference implementations.
 - Byte order auto-detection on read; big-endian write by default for
@@ -341,6 +343,43 @@ shape of the slice must match the variable's declared shape:
 For a scalar (zero-dimensional) variable use the flat `WriteVar`
 / `ReadVar` API with a single-element slice — there are no
 dimensions to nest against.
+
+### Sub-regions: reading slices of a variable
+
+To read only part of a variable, use `ReadSlice` with a list of
+`Range` values — one per dimension. Each `Range` describes a
+half-open `[Start, Stop)` interval with an optional `Step`. Python /
+NumPy conventions are used:
+
+```go
+// A is a [NPOINTS, NROWS] variable. Read A[1:5, 2:7] into a 4x5 matrix.
+var dst [][]float32
+if err := f.ReadSlice("A", []netcdf3.Range{
+    {Start: 1, Stop: 5},
+    {Start: 2, Stop: 7},
+}, &dst); err != nil { ... }
+```
+
+```go
+func (*File) ReadSlice(name string, ranges []Range, dstPtr any) error
+```
+
+Range semantics:
+
+| Range                       | Meaning                                  |
+| --------------------------- | ---------------------------------------- |
+| `Range{}`                   | Full axis, step 1                        |
+| `{Start: 1, Stop: 5}`       | `[1, 5)` (4 elements)                    |
+| `{Start: 0, Stop: 10, Step: 2}` | Every other element (5 elements)      |
+| `{Step: 2}`                 | Full axis with step 2                    |
+| `{Start: 9, Stop: -1, Step: -1}` | Reversed slice (10 elements)         |
+
+- Missing trailing ranges are read in full.
+- `dstPtr` may be a nil slice (the full nested structure is
+  allocated) or a pre-sized slice matching the sub-region shape.
+- Strided reads (Step != 1) are slower because each element is
+  read individually, since the file is stored row-major and a
+  stride breaks the contiguous run.
 
 ### Writing
 
